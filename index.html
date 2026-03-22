@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chess.com Game Review</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #1a1a2e;
+      color: #e0e0e0;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    .container { max-width: 900px; margin: 0 auto; }
+
+    h1 { text-align: center; font-size: 2rem; margin-bottom: 0.5rem; color: #7fa650; }
+
+    .subtitle { text-align: center; color: #888; margin-bottom: 2rem; }
+
+    .search-bar {
+      display: flex; gap: 0.5rem; max-width: 500px; margin: 0 auto 2rem;
+    }
+
+    .search-bar input[type="text"] {
+      flex: 1; padding: 0.75rem 1rem; border: 2px solid #333; border-radius: 8px;
+      background: #16213e; color: #e0e0e0; font-size: 1rem; outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .search-bar input[type="number"] {
+      width: 4.5rem; padding: 0.75rem 0.5rem; border: 2px solid #333; border-radius: 8px;
+      background: #16213e; color: #e0e0e0; font-size: 1rem; outline: none;
+      text-align: center; transition: border-color 0.2s; -moz-appearance: textfield;
+    }
+
+    .search-bar input[type="number"]::-webkit-inner-spin-button,
+    .search-bar input[type="number"]::-webkit-outer-spin-button { opacity: 1; }
+
+    .search-bar input:focus { border-color: #7fa650; }
+
+    .search-bar button {
+      padding: 0.75rem 1.5rem; border: none; border-radius: 8px;
+      background: #7fa650; color: #fff; font-size: 1rem; font-weight: 600;
+      cursor: pointer; transition: background 0.2s;
+    }
+
+    .search-bar button:hover { background: #6b8f42; }
+    .search-bar button:disabled { background: #555; cursor: not-allowed; }
+
+    .status { text-align: center; padding: 1rem; color: #aaa; }
+    .error { text-align: center; padding: 1rem; color: #e74c3c; }
+
+    .analysis-progress {
+      text-align: center; padding: 0.75rem; margin-bottom: 1rem;
+      background: #16213e; border-radius: 8px; color: #aaa; font-size: 0.9rem;
+    }
+
+    .analysis-progress .progress-bar {
+      width: 100%; height: 4px; background: #333; border-radius: 2px;
+      margin-top: 0.5rem; overflow: hidden;
+    }
+
+    .analysis-progress .progress-fill {
+      height: 100%; background: #7fa650; border-radius: 2px; transition: width 0.3s;
+    }
+
+    .games-list { display: flex; flex-direction: column; gap: 0.75rem; }
+
+    .game-card {
+      background: #16213e; border-radius: 10px; padding: 1rem 1.25rem;
+      display: grid; grid-template-columns: 2.5rem 1fr auto; gap: 1rem;
+      align-items: center; border-left: 4px solid #555; transition: transform 0.15s;
+    }
+
+    .game-card:hover { transform: translateX(4px); }
+    .game-card.win { border-left-color: #7fa650; }
+    .game-card.loss { border-left-color: #e74c3c; }
+    .game-card.draw { border-left-color: #f39c12; }
+
+    .game-num { font-size: 1.25rem; font-weight: 700; color: #555; text-align: center; }
+    .game-info { display: flex; flex-direction: column; gap: 0.35rem; }
+    .game-players { font-size: 1rem; font-weight: 600; }
+    .game-players .you { color: #7fa650; }
+
+    .game-meta {
+      display: flex; flex-wrap: wrap; gap: 0.5rem; font-size: 0.85rem; color: #999;
+    }
+
+    .tag {
+      background: #1a1a2e; padding: 0.15rem 0.5rem; border-radius: 4px;
+      display: inline-flex; align-items: center; gap: 0.3rem;
+    }
+
+    .game-result {
+      font-size: 1rem; font-weight: 700; text-align: center; min-width: 4rem;
+    }
+
+    .game-result.win { color: #7fa650; }
+    .game-result.loss { color: #e74c3c; }
+    .game-result.draw { color: #f39c12; }
+
+    .accuracy-bar {
+      width: 60px; height: 6px; background: #333; border-radius: 3px;
+      overflow: hidden; display: inline-block; vertical-align: middle;
+    }
+
+    .accuracy-fill { height: 100%; border-radius: 3px; transition: width 0.5s; }
+
+    .acc-great { background: #7fa650; }
+    .acc-good { background: #a6c34c; }
+    .acc-ok { background: #f39c12; }
+    .acc-bad { background: #e74c3c; }
+
+    .analyzing { color: #f39c12; font-style: italic; }
+
+    .link-btn {
+      display: inline-block; margin-top: 0.25rem; font-size: 0.8rem;
+      color: #7fa650; text-decoration: none;
+    }
+
+    .link-btn:hover { text-decoration: underline; }
+
+    @media (max-width: 600px) {
+      .game-card { grid-template-columns: 1.5rem 1fr; }
+      .game-result { grid-column: 1 / -1; text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Chess.com Game Review</h1>
+    <p class="subtitle">Review recent games for any Chess.com player</p>
+
+    <div class="search-bar">
+      <input type="text" id="username" placeholder="Enter Chess.com username" autofocus />
+      <input type="number" id="gameCount" min="1" max="50" value="10" title="Number of games" />
+      <button id="searchBtn" onclick="fetchGames()">Search</button>
+    </div>
+
+    <div id="output"></div>
+  </div>
+
+  <script>
+    const input = document.getElementById('username');
+    const countInput = document.getElementById('gameCount');
+    const btn = document.getElementById('searchBtn');
+    const output = document.getElementById('output');
+
+    let analysisVersion = 0;
+
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') fetchGames(); });
+    countInput.addEventListener('keydown', e => { if (e.key === 'Enter') fetchGames(); });
+
+    // --- Stockfish Engine ---
+
+    let sfWorker = null;
+    let sfReady = null;
+    let sfBlobUrl = null;
+
+    async function ensureStockfish() {
+      if (sfReady) return sfReady;
+      sfReady = (async () => {
+        const res = await fetch('https://cdn.jsdelivr.net/npm/stockfish.js@10.0.2/stockfish.js');
+        const blob = await res.blob();
+        sfBlobUrl = URL.createObjectURL(blob);
+        sfWorker = new Worker(sfBlobUrl);
+        await new Promise(resolve => {
+          sfWorker.addEventListener('message', function h(e) {
+            if (e.data === 'uciok') { sfWorker.removeEventListener('message', h); resolve(); }
+          });
+          sfWorker.postMessage('uci');
+        });
+        await new Promise(resolve => {
+          sfWorker.addEventListener('message', function h(e) {
+            if (e.data === 'readyok') { sfWorker.removeEventListener('message', h); resolve(); }
+          });
+          sfWorker.postMessage('isready');
+        });
+      })();
+      return sfReady;
+    }
+
+    async function resetWorker() {
+      if (sfWorker) sfWorker.terminate();
+      sfWorker = new Worker(sfBlobUrl);
+      await new Promise(resolve => {
+        sfWorker.addEventListener('message', function h(e) {
+          if (e.data === 'uciok') { sfWorker.removeEventListener('message', h); resolve(); }
+        });
+        sfWorker.postMessage('uci');
+      });
+      sfWorker.postMessage('setoption name Skill Level value 20');
+      await new Promise(resolve => {
+        sfWorker.addEventListener('message', function h(e) {
+          if (e.data === 'readyok') { sfWorker.removeEventListener('message', h); resolve(); }
+        });
+        sfWorker.postMessage('isready');
+      });
+    }
+
+    function sfEval(fen) {
+      return new Promise((resolve) => {
+        if (!sfWorker) return resolve({ score: 0, completed: false });
+        let score = 0;
+        let gotScore = false;
+        let done = false;
+        function handler(e) {
+          const line = e.data;
+          if (typeof line !== 'string') return;
+          const m = line.match(/score (cp|mate) (-?\d+)/);
+          if (m) {
+            score = m[1] === 'cp' ? parseInt(m[2]) : (parseInt(m[2]) > 0 ? 9999 : -9999);
+            gotScore = true;
+          }
+          if (line.startsWith('bestmove')) {
+            done = true;
+            sfWorker.removeEventListener('message', handler);
+            resolve({ score, completed: true });
+          }
+        }
+        sfWorker.addEventListener('message', handler);
+        sfWorker.postMessage('position fen ' + fen);
+        sfWorker.postMessage('go depth 6');
+        setTimeout(async () => {
+          if (!done) {
+            sfWorker.removeEventListener('message', handler);
+            await resetWorker();
+            resolve({ score, completed: gotScore });
+          }
+        }, 800);
+      });
+    }
+
+    // --- Accuracy Calculation (Win Probability method) ---
+
+    // Convert centipawn score to win probability (0-1)
+    function cpToWinProb(cp) {
+      return 1 / (1 + Math.pow(10, -cp / 400));
+    }
+
+    async function analyzeGame(pgn, isWhite, version) {
+      await ensureStockfish();
+
+      const chess = new Chess();
+      const cleanPgn = pgn.replace(/\{[^}]*\}/g, '').replace(/\d+\.\.\./g, '');
+      if (!chess.load_pgn(cleanPgn)) return null;
+
+      const history = chess.history();
+      if (history.length < 6) return null;
+
+      const replay = new Chess();
+      const fens = [replay.fen()];
+      for (const move of history) {
+        replay.move(move);
+        fens.push(replay.fen());
+      }
+
+      // Collect indices of player moves
+      const playerMoveIndices = [];
+      for (let i = 0; i < history.length; i++) {
+        if ((i % 2 === 0) === isWhite) playerMoveIndices.push(i);
+      }
+
+      // Sample up to 12 player moves (evenly spaced)
+      let sampled = playerMoveIndices;
+      if (sampled.length > 12) {
+        const step = sampled.length / 12;
+        sampled = Array.from({ length: 12 }, (_, k) => playerMoveIndices[Math.round(k * step)]);
+      }
+
+      // Collect unique FEN indices we need (before and after each sampled move)
+      const fenIndicesSet = new Set();
+      for (const idx of sampled) {
+        fenIndicesSet.add(idx);
+        fenIndicesSet.add(idx + 1);
+      }
+
+      // Evaluate all needed positions with Stockfish
+      const evals = {};
+      for (const idx of fenIndicesSet) {
+        if (version !== analysisVersion) return null;
+        evals[idx] = await sfEval(fens[idx]);
+      }
+
+      // Calculate accuracy using win probability method
+      // This is robust to eval noise at shallow depths
+      let totalWpLoss = 0;
+      let moveCount = 0;
+
+      for (const i of sampled) {
+        if (!evals[i] || !evals[i + 1]) continue;
+        if (!evals[i].completed || !evals[i + 1].completed) continue;
+
+        // evals[i].score = from player's perspective (player to move)
+        // evals[i+1].score = from opponent's perspective (opponent to move)
+        const wpBefore = cpToWinProb(evals[i].score);
+        const wpAfter = cpToWinProb(-evals[i + 1].score); // flip sign for player's perspective
+        const wpLoss = Math.max(0, wpBefore - wpAfter);
+        totalWpLoss += wpLoss;
+        moveCount++;
+      }
+
+      if (moveCount < 3) return null;
+      const avgWpLoss = totalWpLoss / moveCount;
+      // Convert to 0-100 accuracy scale
+      // avgWpLoss of 0 = 100% accuracy, avgWpLoss of ~0.15 ≈ 50%, avgWpLoss of 0.3+ ≈ 0%
+      const accuracy = Math.min(100, Math.max(0, (1 - avgWpLoss / 0.3) * 100));
+      return accuracy;
+    }
+
+    // --- Game Fetching & Rendering ---
+
+    function timeControlLabel(tc) {
+      if (!tc) return 'Unknown';
+      const parts = tc.split('/');
+      let base = parseInt(parts[0]) || 0;
+      const inc = parts.length > 1 ? parseInt(parts[1]) || 0 : 0;
+
+      if (base >= 86400) return `Daily (${Math.round(base / 86400)}d)`;
+
+      const mins = Math.round(base / 60);
+      const estimated = mins + (inc * 2 / 3);
+
+      let category;
+      if (estimated < 3) category = 'Bullet';
+      else if (estimated < 10) category = 'Blitz';
+      else if (estimated < 30) category = 'Rapid';
+      else category = 'Classical';
+
+      return `${category} ${mins}+${inc}`;
+    }
+
+    function getResult(game, username) {
+      const lower = username.toLowerCase();
+      const isWhite = game.white.username.toLowerCase() === lower;
+      const side = isWhite ? game.white : game.black;
+      const result = side.result;
+
+      if (result === 'win') return { text: 'WIN', cls: 'win' };
+      if (['checkmated', 'timeout', 'resigned', 'abandoned', 'lose'].includes(result))
+        return { text: 'LOSS', cls: 'loss' };
+      return { text: 'DRAW', cls: 'draw' };
+    }
+
+    function accClass(val) {
+      if (val >= 90) return 'acc-great';
+      if (val >= 75) return 'acc-good';
+      if (val >= 60) return 'acc-ok';
+      return 'acc-bad';
+    }
+
+    function accHTML(accVal, accuracy) {
+      return `
+        <span class="tag">
+          Accuracy: ${accuracy}%
+          <span class="accuracy-bar">
+            <span class="accuracy-fill ${accClass(accVal)}" style="width:${accVal}%"></span>
+          </span>
+        </span>`;
+    }
+
+    async function fetchGames() {
+      const username = input.value.trim();
+      if (!username) return;
+      const count = Math.max(1, Math.min(50, parseInt(countInput.value) || 10));
+
+      btn.disabled = true;
+      output.innerHTML = '<div class="status">Loading games...</div>';
+
+      try {
+        const archRes = await fetch(`https://api.chess.com/pub/player/${username}/games/archives`);
+        if (!archRes.ok) throw new Error(archRes.status === 404 ? 'Player not found' : `API error ${archRes.status}`);
+        const { archives } = await archRes.json();
+
+        if (!archives || archives.length === 0) throw new Error('No games found for this player');
+
+        let allGames = [];
+        for (let i = archives.length - 1; i >= 0 && allGames.length < count; i--) {
+          const gamesRes = await fetch(archives[i]);
+          if (!gamesRes.ok) continue;
+          const data = await gamesRes.json();
+          allGames.push(...data.games.reverse());
+        }
+
+        const games = allGames.slice(0, count);
+        if (games.length === 0) throw new Error('No games found');
+
+        analysisVersion++;
+        renderGames(games, username);
+        analyzeAllGames(games, username, analysisVersion);
+      } catch (err) {
+        output.innerHTML = `<div class="error">${err.message}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function renderGames(games, username) {
+      const lower = username.toLowerCase();
+      const html = games.map((g, i) => {
+        const isWhite = g.white.username.toLowerCase() === lower;
+        const player = isWhite ? g.white : g.black;
+        const opponent = isWhite ? g.black : g.white;
+        const result = getResult(g, username);
+        const tc = timeControlLabel(g.time_control);
+        const elo = player.rating;
+        const oppElo = opponent.rating;
+        const color = isWhite ? 'White' : 'Black';
+        const date = g.end_time ? new Date(g.end_time * 1000).toLocaleDateString() : '';
+
+        return `
+          <div class="game-card ${result.cls}">
+            <div class="game-num">${i + 1}</div>
+            <div class="game-info">
+              <div class="game-players">
+                <span class="you">${player.username} (${elo})</span>
+                vs ${opponent.username} (${oppElo})
+              </div>
+              <div class="game-meta">
+                <span class="tag">${color === 'White' ? '&#9812;' : '&#9818;'} ${color}</span>
+                <span class="tag">${tc}</span>
+                <span class="tag">${date}</span>
+                <span class="tag" id="acc-${i}">
+                  <span class="analyzing">Analyzing...</span>
+                </span>
+              </div>
+              <a class="link-btn" href="${g.url}" target="_blank">View on Chess.com &rarr;</a>
+            </div>
+            <div class="game-result ${result.cls}">${result.text}</div>
+          </div>`;
+      }).join('');
+
+      const progressHTML = `
+        <div class="analysis-progress" id="analysis-progress">
+          Loading analysis engine...
+          <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+        </div>`;
+
+      output.innerHTML = progressHTML + `<div class="games-list">${html}</div>`;
+    }
+
+    async function analyzeAllGames(games, username, version) {
+      const lower = username.toLowerCase();
+      const progressEl = document.getElementById('analysis-progress');
+      const progressFill = document.getElementById('progress-fill');
+
+      // First pass: use Chess.com accuracy data where available
+      const needsAnalysis = [];
+      for (let i = 0; i < games.length; i++) {
+        const g = games[i];
+        const isWhite = g.white.username.toLowerCase() === lower;
+        const accEl = document.getElementById(`acc-${i}`);
+
+        if (g.accuracies) {
+          const chessComAcc = isWhite ? g.accuracies.white : g.accuracies.black;
+          if (chessComAcc !== undefined && chessComAcc !== null) {
+            if (accEl) accEl.innerHTML = accHTML(chessComAcc, chessComAcc.toFixed(1));
+            continue;
+          }
+        }
+        needsAnalysis.push(i);
+      }
+
+      if (needsAnalysis.length === 0) {
+        if (progressEl) {
+          progressFill.style.width = '100%';
+          progressEl.firstChild.textContent = `All ${games.length} games have Chess.com accuracy data. `;
+          setTimeout(() => { progressEl.style.display = 'none'; }, 3000);
+        }
+        return;
+      }
+
+      if (progressEl) {
+        progressEl.firstChild.textContent = `${games.length - needsAnalysis.length} games from Chess.com. Analyzing ${needsAnalysis.length} remaining... `;
+      }
+
+      for (let k = 0; k < needsAnalysis.length; k++) {
+        const i = needsAnalysis[k];
+        if (version !== analysisVersion) return;
+
+        const g = games[i];
+        const isWhite = g.white.username.toLowerCase() === lower;
+        const accEl = document.getElementById(`acc-${i}`);
+
+        if (progressEl) {
+          progressEl.firstChild.textContent = `Analyzing game ${k + 1} of ${needsAnalysis.length}... `;
+          progressFill.style.width = `${(k / needsAnalysis.length) * 100}%`;
+        }
+
+        let accuracy = null;
+        try {
+          if (g.pgn) {
+            accuracy = await analyzeGame(g.pgn, isWhite, version, i);
+          }
+        } catch (err) {
+          console.error(`Error analyzing game ${i + 1}:`, err);
+        }
+
+        if (version !== analysisVersion) return;
+
+        if (accEl) {
+          if (accuracy !== null) {
+            const accFixed = accuracy.toFixed(1);
+            accEl.innerHTML = accHTML(accuracy, accFixed);
+          } else {
+            accEl.innerHTML = 'Accuracy: N/A';
+          }
+        }
+      }
+
+      if (version !== analysisVersion) return;
+      if (progressEl) {
+        progressFill.style.width = '100%';
+        progressEl.firstChild.textContent = `Analysis complete (${games.length} games). `;
+        setTimeout(() => { progressEl.style.display = 'none'; }, 3000);
+      }
+    }
+  </script>
+</body>
+</html>
